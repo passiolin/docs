@@ -15,6 +15,7 @@
 | 3 | [LVM缓存迁移与实测](3.LVM缓存迁移与实测.md) | ZFS→LVM+dm-cache 迁移六阶段、踩坑、热数据 fio 五件套、fsync 特性与回退键 |
 | 4 | [盘参数性能实测](4.盘参数性能实测.md) | 6 台单变量矩阵:io_uring / writeback / unsafe / qcow2 / virtio-blk 对缓存路径的影响、复现步骤与推荐参数集 |
 | 5 | [TrueNAS与Btrfs的NFS性能实测](5.TrueNAS与Btrfs的NFS性能实测.md) | TrueNAS(ZFS+ARC/L2ARC) 与 Btrfs+dm-cache 两套 NAS 栈的同口径 NFS 实测、ZFS 参数矩阵、iperf3 网桥基准与 dm-cache passthrough 崩溃实录 |
+| 6 | [Btrfs组阵列与容灾实操](6.Btrfs组阵列与容灾实操.md) | RAID1/RAID10 建阵列、加盘与单盘扩容、在线换盘、删盘、scrub 修复坏块、掉盘降级与重建、与 ZFS 的能力对照 |
 
 ## 一、要解决的问题
 
