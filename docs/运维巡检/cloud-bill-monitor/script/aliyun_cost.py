@@ -110,6 +110,41 @@ def fetch_bill_items(month, granularity="MONTHLY", billing_date=None, page_size=
     return items
 
 
+BALANCE_ACTION = "QueryAccountBalance"
+
+
+def query_account_balance():
+    """查询账户当前余额; 需要 RAM 账号具备 bss:QueryAccountBalance。"""
+    load_env("aliyun")
+    require_env("ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET")
+    host = os.getenv("ALIYUN_BSS_HOST", HOST)
+    access_key = os.environ["ALIYUN_ACCESS_KEY_ID"]
+    secret_key = os.environ["ALIYUN_ACCESS_KEY_SECRET"]
+
+    def fetch():
+        query = build_query(access_key, secret_key, {"Action": BALANCE_ACTION})
+        payload = http_json(f"https://{host}/?{query}")
+        if payload.get("Code") and payload["Code"] != "Success":
+            raise CostApiError(payload.get("Code"), payload.get("Message", ""))
+        return payload
+
+    payload = call_with_retry(fetch)
+    data = payload.get("Data") or {}
+
+    def amount(key):
+        try:
+            return float(data.get(key) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    return {
+        "available": amount("AvailableAmount"),
+        "cash": amount("AvailableCashAmount"),
+        "credit": amount("CreditAmount"),
+        "currency": data.get("Currency") or "CNY",
+    }
+
+
 def collect(month=None):
     month_str, _, _ = month_range(month)
     rows = []

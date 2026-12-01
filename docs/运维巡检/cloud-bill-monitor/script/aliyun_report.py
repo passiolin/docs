@@ -16,6 +16,7 @@
 import argparse
 import datetime
 import json
+import logging
 import os
 import statistics
 import sys
@@ -26,7 +27,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR.parents[1] / "common"))
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from aliyun_cost import fetch_bill_items  # noqa: E402
+from aliyun_cost import fetch_bill_items, query_account_balance  # noqa: E402
 from cost_common import (  # noqa: E402
     cloud_dir,
     configure_logging,
@@ -43,6 +44,7 @@ MONTHLY_CACHE_DIR = os.path.join(DATA_DIR, "monthly")
 STATE_PATH = os.path.join(DATA_DIR, "spike_alerted.json")
 CACHE_TTL_SECONDS = 6 * 3600
 STABLE_CACHE_DAYS = 4
+LOGGER = logging.getLogger(__name__)
 
 
 def config_float(name, default):
@@ -254,6 +256,24 @@ def _load_series_for_day(target, today):
     return daily_series(dates, today)
 
 
+def account_balance():
+    """余额只用于展示; 无权或查询失败返回 None, 不影响报表主体。"""
+    try:
+        return query_account_balance()
+    except Exception as error:  # noqa: BLE001 余额是附加信息
+        LOGGER.warning("账户余额查询失败: %s", error)
+        return None
+
+
+def balance_text(balance):
+    if not balance:
+        return "—（查询失败或未授权）"
+    text = f"¥{fmt_amount(balance['available'])}"
+    if balance.get("credit", 0) > 0:
+        text += f"（含信用额度 ¥{fmt_amount(balance['credit'])}）"
+    return text
+
+
 # ---------- 飞书卡片基础 ----------
 
 
@@ -316,6 +336,7 @@ def build_daily_report(series, day):
         "prev_day": prev_day,
         "prev_total": prev_total,
         "mtd": mtd_total(series, day),
+        "balance": account_balance(),
         "top": top,
         "average": statistics.mean(monthly_total(item) for item in avg_months),
         "avg_range": f"{avg_months[0]} ~ {avg_months[-1]}",
@@ -338,6 +359,7 @@ def render_daily_text(model):
         f"当日合计：¥{fmt_amount(model['total'])}",
         f"环比昨日：{_daily_change_text(model, with_date=True)}",
         f"当月累计：¥{fmt_amount(model['mtd'])}（截至 {day:%m-%d}）",
+        f"账户余额：{balance_text(model.get('balance'))}",
     ]
     if model["top"]:
         lines.append("产品 Top5：")
@@ -364,6 +386,7 @@ def daily_card(model):
         _fields(("当月累计", f"¥{fmt_amount(model['mtd'])}（截至 {day:%m-%d}）"),
                 ("近6月平均", f"¥{fmt_amount(model['average'])}（{model['avg_range']}）")),
     ]
+    elements.append(_div(f"**账户余额**：{balance_text(model.get('balance'))}"))
     if model["top"]:
         elements.append(_hr())
         lines = ["**产品 Top5**"]
@@ -392,6 +415,7 @@ def build_monthly_report(month, today=None):
         "prev_total": prev_total,
         "average": statistics.mean(monthly_total(item, today) for item in avg_months),
         "avg_range": f"{avg_months[0]} ~ {avg_months[-1]}",
+        "balance": account_balance(),
         "items": sorted(monthly_items(month, today), key=lambda item: item["amount"], reverse=True),
         "events": month_spike_events(month, today),
     }
@@ -410,6 +434,7 @@ def render_monthly_text(model):
         f"本月合计：¥{fmt_amount(model['total'])}",
         f"环比上月：{_monthly_change_text(model)}",
         f"近6月平均：¥{fmt_amount(model['average'])}（{model['avg_range']}）",
+        f"账户余额：{balance_text(model.get('balance'))}",
     ]
     if model["items"]:
         lines.append("产品明细：")
@@ -437,6 +462,7 @@ def monthly_card(model):
         _fields(("近6月平均", f"¥{fmt_amount(model['average'])}（{model['avg_range']}）"),
                 ("突增次数", f"{len(model['events'])} 次" if model["events"] else "无")),
     ]
+    elements.append(_div(f"**账户余额**：{balance_text(model.get('balance'))}"))
     if model["items"]:
         elements.append(_hr())
         lines = ["**产品明细**"]
