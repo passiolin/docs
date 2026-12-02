@@ -45,6 +45,14 @@ class ConfigError(Exception):
     """目标文件或环境变量配置错误。"""
 
 
+class FeishuError(Exception):
+    """飞书发送失败;retryable 决定是否值得退避重试。"""
+
+    def __init__(self, message: str, retryable: bool = True):
+        super().__init__(message)
+        self.retryable = retryable
+
+
 @dataclass
 class Target:
     host: str
@@ -102,6 +110,19 @@ def env_float(name: str, default: float) -> float:
         return float(raw)
     except ValueError as exc:
         raise ConfigError(f"{name} 不是数字: {raw}") from exc
+
+
+def env_delays(name: str, default: list[float]) -> list[float]:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        values = [float(item) for item in raw.split(",") if item.strip()]
+    except ValueError as exc:
+        raise ConfigError(f"{name} 格式不对,应为逗号分隔的秒数: {raw}") from exc
+    if any(value < 0 for value in values):
+        raise ConfigError(f"{name} 不能为负数: {raw}")
+    return values
 
 
 def split_hostport(value: str, default_port: int) -> tuple[str, int]:
@@ -533,16 +554,48 @@ def send_feishu(webhook: str, payload: dict) -> None:
             raw = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")[:200]
-        raise RuntimeError(f"飞书 HTTP {exc.code}: {detail}") from exc
+        retryable = exc.code == 429 or 500 <= exc.code < 600
+        raise FeishuError(f"飞书 HTTP {exc.code}: {detail}", retryable) from exc
     except urllib.error.URLError as exc:
-        raise RuntimeError(f"飞书请求失败: {exc.reason}") from exc
+        raise FeishuError(f"飞书请求失败: {exc.reason}", retryable=True) from exc
+    except (TimeoutError, socket.timeout) as exc:
+        raise FeishuError("飞书请求超时", retryable=True) from exc
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise RuntimeError(f"飞书返回不是 JSON: {raw[:200]}") from exc
+        raise FeishuError(f"飞书返回不是 JSON: {raw[:200]}", retryable=True) from exc
     code = data.get("code", data.get("StatusCode"))
     if code not in (0, "0", None):
-        raise RuntimeError(f"飞书返回 code={code} msg={data.get('msg') or data.get('StatusMessage')}")
+        # 19021 签名不匹配、19001/19002/19003 参数或 webhook 配置错误,重试无意义;
+        # 11232 频率限制及其它未知错误交给退避重试。
+        permanent_codes = {19001, 19002, 19003, 19021}
+        try:
+            retryable = int(code) not in permanent_codes
+        except (TypeError, ValueError):
+            retryable = True
+        raise FeishuError(
+            f"飞书返回 code={code} msg={data.get('msg') or data.get('StatusMessage')}",
+            retryable,
+        )
+
+
+def send_with_retry(webhook: str, payload: dict, delays: list[float]) -> None:
+    attempts = 1 + len(delays)
+    for attempt in range(1, attempts + 1):
+        try:
+            send_feishu(webhook, payload)
+            if attempt > 1:
+                print(f"第 {attempt} 次尝试发送成功", file=sys.stderr)
+            return
+        except FeishuError as exc:
+            if attempt >= attempts or not exc.retryable:
+                raise
+            delay = delays[attempt - 1]
+            print(
+                f"飞书推送失败(第 {attempt}/{attempts} 次): {exc}，{delay:g} 秒后重试",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
 
 
 def result_json(result: Result) -> dict:
@@ -587,6 +640,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         timeout = args.timeout if args.timeout is not None else env_float("PROBE_TIMEOUT", 8.0)
         warn = args.warn if args.warn is not None else env_float("WARN_DAYS", 30.0)
         crit = args.crit if args.crit is not None else env_float("CRIT_DAYS", 7.0)
+        retry_delays = env_delays("FEISHU_RETRY_DELAYS", [10.0, 30.0, 60.0])
         targets = parse_targets(args.targets, warn, crit)
     except ConfigError as exc:
         print(f"配置错误: {exc}", file=sys.stderr)
@@ -626,9 +680,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("未配置 FEISHU_WEBHOOK,卡片未发送", file=sys.stderr)
             return 2
         try:
-            send_feishu(webhook, payload)
+            send_with_retry(webhook, payload, retry_delays)
             print("已推送飞书卡片", file=sys.stderr)
-        except RuntimeError as exc:
+        except FeishuError as exc:
             print(f"飞书推送失败: {exc}", file=sys.stderr)
             return 5
 

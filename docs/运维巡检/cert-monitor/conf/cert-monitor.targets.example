@@ -16,6 +16,6 @@ test-nginx.example.com warn=28 crit=7
 
 # MQTTS 8883 是私有 CA 签发的一年期证书。根证书放到目标机后把路径填进 ca,
 # 否则系统信任库只会报 unable to get local issuer certificate,监控会一直红。
-# 根证书只用于链校验,不监控它自己的到期(根 30 年、中间 CA 到 2036)。
+# 根证书只用于链校验,不监控它自己的到期(根 30 年、中间 CA 约 10 年)。
 dev-mqtt.example.com:8883 ca=/etc/cert-monitor/iot-root.crt warn=30 crit=14
 test-mqtt.example.com:8883 ca=/etc/cert-monitor/iot-root.crt warn=30 crit=14
