@@ -10,20 +10,22 @@
 | --- | --- | --- | --- |
 | 1 | [主机到手清单](1.主机到手清单.md) | 换源、时区与 chrony、SSH 加固与 cloud-init drop-in 冲突、ufw 与 fail2ban、swap 与 journald 限额、自动安全补丁、limits.conf | ✅ 已实测 |
 | 2 | [内核参数与百万连接](2.内核参数与百万连接.md) | sysctl 基线、文件描述符上限、conntrack 截胡复盘、单机十万长连接实测 | ✅ 已实测,百万级为外推 |
+| 3 | [关闭自动升级](3.关闭自动升级.md) | unattended-upgrades 与 apt-daily timer 全清单、disable/mask/purge 三步、验证命令、进程名误判坑 | ✅ 已实测 |
 
 ## 阅读路径
 
 - **新机器到手**:1 从头跑完,重启后按第八节逐项复验;
 - **要扛高并发**:1 的第七节(limits.conf)→ 2(内核参数与 systemd 上限);
-- **排障时连接被截**:2 的 conntrack 一节。
+- **排障时连接被截**:2 的 conntrack 一节;
+- **实验机嫌自动升级吵**:3(关闭自动升级)。
 
 ## 后续规划
 
 | 编号 | 主题 | 状态 |
 | --- | --- | --- |
-| 3 | 存储(磁盘/LVM/挂载参数/TRIM) | 规划中 |
-| 4 | 用户与权限(sudo/PAM/OpenLDAP) | 规划中 |
-| 5 | 网络(netplan/网卡/VLAN) | 规划中 |
+| 4 | 存储(磁盘/LVM/挂载参数/TRIM) | 规划中 |
+| 5 | 用户与权限(sudo/PAM/OpenLDAP) | 规划中 |
+| 6 | 网络(netplan/网卡/VLAN) | 规划中 |
 
 编号分配后不再改动,后续新篇按号续。
 
