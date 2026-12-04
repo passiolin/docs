@@ -67,7 +67,7 @@
 - 📦 **自托管中间件**：[MySQL](部署相关/mysql/README.md)、[Redis/Valkey](部署相关/redis/README.md)、[Kafka](部署相关/kafka/README.md)、[Zookeeper](部署相关/zookeeper/README.md)、[Elasticsearch](部署相关/elasticsearch/README.md)，部署、备份、监控写成系列
 - 🗃 **嵌入式数据库**：[SQLite](部署相关/sqlite/README.md)，1C2G/4C2G/4C8G 三档实测：写入、查询、并发与内存使用率，含空闲内存与 ANALYZE 坑
 - 💾 **统一账号**：OpenLDAP 直通 NAS 登录
-- 🤖 **本地大模型**：[llamacpp](部署相关/llamacpp/README.md) 部署笔记
+- 🤖 **本地大模型**：[llamacpp](部署相关/llamacpp/README.md) 部署笔记（Coder390 稠密 27B）；[Qwen4-35B-A3B](部署相关/qwen4/README.md) 57B MoE + Strata 分层推理，256K 上下文
 - 🎨 **本地文生图**：[MOSS-Image-SFT](部署相关/moss-image/README.md)，22G 卡上的 5B 模型，fp16 + CPU offload，中文文字渲染
 - 🚪 **AI 中转站**：[sub2api](部署相关/sub2api/README.md) 统一接入团队 AI 编程能力——模型分档口径（GLM/DeepSeek/MiMo/Kimi 走中转，Claude/Codex 自行开通报销）、docker-compose 部署与踩坑
 - 📊 **网关巡检**：[sub2api 巡检](运维巡检/sub2api/README.md)，活跃账号与各自用量、低额度用户、近一小时报错，工作日 9–18 点每小时推飞书卡片
