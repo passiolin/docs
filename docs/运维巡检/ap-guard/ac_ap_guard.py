@@ -30,6 +30,8 @@
   ./ac_ap_guard.py --once                        # 守护巡检一轮就退出（配 cron / systemd timer）
   ./ac_ap_guard.py                               # 常驻，每 300 秒一轮
   ./ac_ap_guard.py --dry-run --once              # 只打印，不真下发、不发飞书
+
+周末（周六/周日）默认不发任何飞书卡片，巡检与重推照常；--weekend-webhook 可改为照发。
 """
 
 from __future__ import annotations
@@ -64,6 +66,9 @@ HTTP_RETRIES = 3
 
 AUTH_HINTS = ("LANG648", "登录已失效", "unauthorized", "登录已超时")
 
+# 周六日默认不发飞书；--weekend-webhook 可打开。巡检与重推不受影响。
+SEND_ON_WEEKEND = False
+
 
 class ACError(RuntimeError):
     pass
@@ -82,6 +87,11 @@ def now_ms() -> int:
 
 def ts_str(ts: float | None = None) -> str:
     return datetime.fromtimestamp(ts if ts is not None else time.time()).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def is_weekend() -> bool:
+    """按本机时区判断周六/周日（systemd 里 TZ=Asia/Shanghai）。"""
+    return datetime.now().weekday() >= 5
 
 
 def parse_mac(value: str) -> str:
@@ -407,10 +417,13 @@ def run_report(client: ACClient, args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
-def send_feishu(webhook: str, secret: str, card: dict, dry_run: bool = False) -> bool:
+def send_feishu(webhook: str, secret: str, card: dict, dry_run: bool = False, force: bool = False) -> bool:
     if not webhook:
         LOG.warning("未配置飞书 webhook，告警卡片仅打印：\n%s", json.dumps(card, ensure_ascii=False, indent=2))
         return False
+    if not force and not SEND_ON_WEEKEND and is_weekend():
+        LOG.info("周末静默：跳过飞书推送（%s）", datetime.now().strftime("%m-%d %a"))
+        return True
     if dry_run:
         LOG.info("[dry-run] 飞书卡片：\n%s", json.dumps(card, ensure_ascii=False, indent=2))
         return True
@@ -882,6 +895,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--list", action="store_true", help="只打印 AP 列表后退出")
     p.add_argument("--test-card", nargs="?", const="alert", choices=["alert", "offline"],
                    help="发一张样例卡片后退出（alert=零终端，offline=离线），用来验证 webhook")
+    p.add_argument("--weekend-webhook", action="store_true",
+                   default=os.getenv("AC_WEEKEND_WEBHOOK", "0").lower() in ("1", "true", "yes"),
+                   help="周六日也发飞书卡片（默认周末静默，巡检与重推不受影响）")
     p.add_argument("--dry-run", action="store_true", help="不下发、不发飞书，只打印")
     p.add_argument("--log-file", default=os.getenv("AC_LOG_FILE", ""))
     p.add_argument("--verbose", action="store_true")
@@ -906,6 +922,9 @@ def main() -> int:
     if args.fix and not args.inspect:
         parser.error("--fix 只能与 --inspect 一起使用")
     setup_logging(args)
+
+    global SEND_ON_WEEKEND
+    SEND_ON_WEEKEND = args.weekend_webhook
 
     client = ACClient(args.base_url, args.password)
 
@@ -935,7 +954,7 @@ def main() -> int:
         else:
             ctx["reissue_result"] = {"ret": 1, "msg": "LANG687"}
             card = build_card("alert", sample, ctx)
-        ok = send_feishu(args.feishu_webhook, args.feishu_secret, card, dry_run=args.dry_run)
+        ok = send_feishu(args.feishu_webhook, args.feishu_secret, card, dry_run=args.dry_run, force=True)
         return 0 if ok else 1
 
     if args.report:
