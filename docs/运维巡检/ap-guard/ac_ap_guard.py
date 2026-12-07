@@ -31,7 +31,8 @@
   ./ac_ap_guard.py                               # 常驻，每 300 秒一轮
   ./ac_ap_guard.py --dry-run --once              # 只打印，不真下发、不发飞书
 
-周末（周六/周日）默认不发任何飞书卡片，巡检与重推照常；--weekend-webhook 可改为照发。
+飞书只在周一至周五 09:00-18:00 推送，其他时间（含周一 9 点前、工作日夜间、整个周末）静默；
+巡检与重推照常。--send-window 调时段，--weekend-webhook 表示不限时段。
 """
 
 from __future__ import annotations
@@ -66,8 +67,10 @@ HTTP_RETRIES = 3
 
 AUTH_HINTS = ("LANG648", "登录已失效", "unauthorized", "登录已超时")
 
-# 周六日默认不发飞书；--weekend-webhook 可打开。巡检与重推不受影响。
-SEND_ON_WEEKEND = False
+# 飞书推送时段：周一至周五 09:00-18:00，之外一律静默（周末全天静默）。
+# 由 --send-window / AC_SEND_WINDOW 调整，"all" 表示不限；巡检与重推不受影响。
+DEFAULT_SEND_WINDOW = "09:00-18:00"
+SEND_WINDOW: tuple | None = None
 
 
 class ACError(RuntimeError):
@@ -89,9 +92,28 @@ def ts_str(ts: float | None = None) -> str:
     return datetime.fromtimestamp(ts if ts is not None else time.time()).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def is_weekend() -> bool:
-    """按本机时区判断周六/周日（systemd 里 TZ=Asia/Shanghai）。"""
-    return datetime.now().weekday() >= 5
+def parse_send_window(spec: str) -> tuple | None:
+    """解析 "HH:MM-HH:MM"；all/off/空 表示不限时段。"""
+    spec = (spec or "").strip()
+    if not spec or spec.lower() in ("all", "off", "0", "none"):
+        return None
+    try:
+        start_s, end_s = spec.split("-", 1)
+        start = datetime.strptime(start_s.strip(), "%H:%M").time()
+        end = datetime.strptime(end_s.strip(), "%H:%M").time()
+    except ValueError as exc:
+        raise ValueError(f"无法解析推送时段 {spec!r}，应形如 09:00-18:00 或 all") from exc
+    return start, end
+
+
+def in_send_window(window: tuple | None, now: datetime | None = None) -> bool:
+    """按本机时区判断是否在推送时段内；周末始终不在。"""
+    if window is None:
+        return True
+    now = now or datetime.now()
+    if now.weekday() >= 5:
+        return False
+    return window[0] <= now.time() < window[1]
 
 
 def parse_mac(value: str) -> str:
@@ -421,8 +443,11 @@ def send_feishu(webhook: str, secret: str, card: dict, dry_run: bool = False, fo
     if not webhook:
         LOG.warning("未配置飞书 webhook，告警卡片仅打印：\n%s", json.dumps(card, ensure_ascii=False, indent=2))
         return False
-    if not force and not SEND_ON_WEEKEND and is_weekend():
-        LOG.info("周末静默：跳过飞书推送（%s）", datetime.now().strftime("%m-%d %a"))
+    if not force and not in_send_window(SEND_WINDOW):
+        now = datetime.now()
+        label = "周末静默" if now.weekday() >= 5 else "非推送时段"
+        window = "不限" if SEND_WINDOW is None else f"{SEND_WINDOW[0]:%H:%M}-{SEND_WINDOW[1]:%H:%M}"
+        LOG.info("%s：跳过飞书推送（%s %s，时段 %s）", label, now.strftime("%m-%d %a"), now.strftime("%H:%M"), window)
         return True
     if dry_run:
         LOG.info("[dry-run] 飞书卡片：\n%s", json.dumps(card, ensure_ascii=False, indent=2))
@@ -895,9 +920,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--list", action="store_true", help="只打印 AP 列表后退出")
     p.add_argument("--test-card", nargs="?", const="alert", choices=["alert", "offline"],
                    help="发一张样例卡片后退出（alert=零终端，offline=离线），用来验证 webhook")
+    p.add_argument("--send-window", default=os.getenv("AC_SEND_WINDOW", DEFAULT_SEND_WINDOW),
+                   help=f"飞书推送时段（周一至周五），默认 {DEFAULT_SEND_WINDOW}；周末始终静默；all 表示不限")
     p.add_argument("--weekend-webhook", action="store_true",
                    default=os.getenv("AC_WEEKEND_WEBHOOK", "0").lower() in ("1", "true", "yes"),
-                   help="周六日也发飞书卡片（默认周末静默，巡检与重推不受影响）")
+                   help="忽略推送时段，任何时候都发（等同 --send-window all）")
     p.add_argument("--dry-run", action="store_true", help="不下发、不发飞书，只打印")
     p.add_argument("--log-file", default=os.getenv("AC_LOG_FILE", ""))
     p.add_argument("--verbose", action="store_true")
@@ -923,8 +950,14 @@ def main() -> int:
         parser.error("--fix 只能与 --inspect 一起使用")
     setup_logging(args)
 
-    global SEND_ON_WEEKEND
-    SEND_ON_WEEKEND = args.weekend_webhook
+    global SEND_WINDOW
+    if args.weekend_webhook:
+        SEND_WINDOW = None
+    else:
+        try:
+            SEND_WINDOW = parse_send_window(args.send_window)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     client = ACClient(args.base_url, args.password)
 
