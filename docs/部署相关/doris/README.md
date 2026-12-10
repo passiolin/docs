@@ -3,6 +3,8 @@
 > - **版本基线**:Apache Doris 2.1.7(官方镜像 `apache/doris:fe-2.1.7` / `be-2.1.7`,2.1 LTS 线)。
 > - **实测环境**:PVE 虚机 doris-1/2/3(10.10.12.124/125/126,4C/8G/100G,Ubuntu 26.04,docker),2026-09-30。**3 FE + 3 BE 全链路实测**:部署、三大宿主前置、建表、Stream Load(10 万行)、杀 BE 副本容灾、FE 多数派与选举、在线扩容、metrics。
 > - **MySQL 同步子系列基线**:Doris 4.0.8、Flink 1.20.1、Flink CDC 3.7.0-1.20、MySQL 8.4.13、MySQL Router 8.4.13,2026-11-12,11 台基线虚机 + 1 台多实例扩展(10.10.12.121–132)。单机、MGR+Router、同实例多库、多实例四条链路,DML/DDL、主库切换、300 万行增量与监控均实测。
+> - **表模型/索引实践基线**:Doris 4.0.8-rc02、1 FE + 1 BE(10.10.12.141,8C/16G),2026-12-10。500 万订单 + 100 万英文文档 + 50 万中文文档,DUPLICATE/AGGREGATE/UNIQUE、MoW/MoR、sequence、部分列更新、行存、前缀/ZoneMap/Bloom/NGram、倒排索引查询与写放大均实测。
+> - **Routine Load 基线**:Doris 4.0.8-rc02 + Kafka 4.3.1 单机 KRaft(10.10.12.141),2026-12-10。JSON/CSV、日期格式、strict/non-strict、字段变更、offset 与 PAUSE/STOP 状态均实测。
 > - **定位**:实时 OLAP 数仓(MPP 架构,FE 元数据/规划 + BE 存储/计算),MySQL 协议接入。生产参考:我们 StarRocks 同源架构的实验田。
 
 ## 文章索引
@@ -14,6 +16,12 @@
 | 3 | [数据导入与查询](3.数据导入与查询.md) | 建表模型、Stream Load、验证 | ✅ 已实测 |
 | 4 | [高可用与扩缩容](4.高可用与扩缩容.md) | 副本容灾、FE 多数派、选举与冷启 | ✅ 已实测 |
 | 5 | [监控与日常运维](5.监控与日常运维.md) | metrics 端点、排障字典 | ✅ 已实测 |
+| 6 | [表模型深入实践](6.表模型深入实践.md) | DUPLICATE/AGGREGATE/UNIQUE、MoW/MoR、sequence、部分列、行存 | ✅ 已实测 |
+| 7 | [索引体系实践](7.索引体系实践.md) | 前缀/ZoneMap/Bloom/NGram BF、扫描量与写放大 | ✅ 已实测 |
+| 8 | [倒排索引-建表与查询SQL](8.倒排索引-建表与查询SQL.md) | 倒排 DDL、parser、MATCH 系列、Profile 判读 | ✅ 已实测 |
+| 9 | [倒排索引-坑与写放大](9.倒排索引-坑与写放大.md) | LIKE vs MATCH、中文分词、类型/模型边界、BUILD INDEX | ✅ 已实测 |
+| 10 | [Java Doris 开发规范](10.Java Doris开发规范.md) | 连接、表模型/DDL、Stream Load 写入、查询与索引、评审清单 | ✅ 已整理 |
+| 11 | [Routine Load-日期格式与字段变更](11.Routine Load-日期格式与字段变更.md) | 日期/时区、strict 模式、字段变更、offset 与错误状态 | ✅ 已实测 |
 
 ## 子系列:MySQL Binlog 同步 Doris
 
@@ -23,7 +31,7 @@
 
 ## 阅读路径
 
-从零搭:1(单机)→ 3(导入验证)→ 2 → 4(集群 HA);接手在跑的:5 → 4。
+从零搭:1(单机)→ 3(导入验证)→ 2 → 4(集群 HA);接手在跑的:5 → 4;深入模型与索引:3 → 6 → 7 → 8 → 9;Java 服务接入:3 → 10;Kafka 写入链路:3 → 11。
 
 ## 组件介绍
 
@@ -50,9 +58,9 @@ Doris 前身是百度 2013 年前后的内部 OLAP 系统 Palo,动机:报表与�
 | --- | --- | --- |
 | 实时 OLAP | 列存 + MPP 并行,聚合/多维分析亚秒级 | 第 3 篇 |
 | MySQL 协议 | 9030 直连,BI/应用零改造接入 | 第 3 篇 |
-| 三种表模型 | 明细/聚合/主键,一张 DDL 适配场景 | 第 3 篇(实测 DUPLICATE) |
-| 多通道导入 | Stream Load/INSERT/Broker/routine load | 第 3 篇(10 万行实测) |
-| 二级索引 | 前缀索引/zone map/bloom/倒排(2.0) | 本文原理节 |
+| 三种表模型 | 明细/聚合/主键,一张 DDL 适配场景 | 第 3 篇(基础)/第 6 篇(三模型深入) |
+| 多通道导入 | Stream Load/INSERT/Broker/routine load | 第 3 篇(基础)/第 11 篇(Routine Load 日期与字段变更) |
+| 二级索引 | 前缀索引/zone map/bloom/NGram/倒排 | 第 7 篇(普通索引)/第 8、9 篇(倒排) |
 | 高可用 | FE 多数派选主 + BE 副本自愈 | 第 4 篇 |
 | 在线扩缩容 | 加 BE 自动 tablet 再均衡 | 第 4 篇(实测) |
 | 湖仓一体 | 2.x 支持湖上查询 | ✅ TVF S3() 直查实测(第 3 篇) |
@@ -120,7 +128,7 @@ sequenceDiagram
 
 #### 3. 存储模型:列存 + 前缀索引 + 二级索引
 
-BE 落盘是**列存**:一批数据先按建表 KEY **排序**,再按列切分、压缩存储。排序带来第一个免费索引——**前缀索引(shortkey)**:稀疏索引只记每个数据块的 KEY 起止,等值/前缀过滤能直接跳过整块(所以"高频过滤列放 KEY 前面"是建表铁律)。再叠加三类二级索引:**zone map**(每块 min/max,范围过滤裁块)、**bloom filter**(高基数列等值快速判否)、**倒排索引**(2.0 起,分词/等值/范围,补全文与点查短板)。写入攒批生成小版本文件,后台 **compaction** 按序压实——与 ES 的 segment merge 同一思想:追加不可变 + 后台合并。
+BE 落盘是**列存**:一批数据先按建表 KEY **排序**,再按列切分、压缩存储。排序带来第一个免费索引——**前缀索引(shortkey)**:稀疏索引只记每个数据块的 KEY 起止,等值/前缀过滤能直接跳过整块(所以"高频过滤列放 KEY 前面"是建表铁律)。再叠加二级索引:**zone map**(每块 min/max,范围过滤裁块)、**bloom filter**(高基数列等值快速判否)、**NGram BF**(`LIKE '%x%'` 子串判否)、**倒排索引**(2.0 起,分词/短语/正则/等值/范围)。4.0.8 的索引类型只认 `INVERTED`、`NGRAM_BF`、`ANN`,2.x 文档里的 `USING BITMAP` 已不接受,实测见[第 7 篇](7.索引体系实践.md)。写入攒批生成小版本文件,后台 **compaction** 按序压实——与 ES 的 segment merge 同一思想:追加不可变 + 后台合并。
 
 ```mermaid
 flowchart LR
@@ -190,6 +198,12 @@ sequenceDiagram
 | FE 多数派 / 2FE 伪高可用 | [第 4 篇](4.高可用与扩缩容.md):2FE 杀 master 全拒;3FE 选举收敛与冷启 Runbook |
 | 在线扩容再均衡 | [第 4 篇](4.高可用与扩缩容.md):第三节点加入,tablet 自动再均衡 |
 | 单机形态 RF=1 | [第 1 篇](1.安装部署-单机.md):1FE+1BE 同机 |
+| 三模型语义与更新边界 | [第 6 篇](6.表模型深入实践.md):DUPLICATE/AGGREGATE/UNIQUE、MoW/MoR、sequence、部分列、行存 |
+| 前缀 / ZoneMap / Bloom / NGram | [第 7 篇](7.索引体系实践.md):扫描量、索引开销与选型 |
+| 倒排索引 DDL 与查询 SQL | [第 8 篇](8.倒排索引-建表与查询SQL.md):parser、MATCH 系列、Profile 判读 |
+| 倒排索引坑与写放大 | [第 9 篇](9.倒排索引-坑与写放大.md):LIKE vs MATCH、中文分词、BUILD INDEX、写放大 |
+| Java 服务接入 | [第 10 篇](10.Java Doris开发规范.md):JDBC/Stream Load、表模型、写入、查询索引与评审清单 |
+| Routine Load 日期与字段变更 | [第 11 篇](11.Routine Load-日期格式与字段变更.md):日期格式、strict、schema 变更、offset 与错误恢复 |
 
 > ✅ **UNIQUE MoW 写放大已实测**(2026-10-09):同构两表(3 桶 RF=2)各灌 10 万行后,u_mow 两轮更新 5 万键 / d_dup 两轮追加 5 万行(compaction score 仍 0,即压缩前状态):**MoW 10 万行占 1902KB,明细表 20 万行只占 864KB**——MoW 的写放大在 tablet 尺寸上直接可见(基线数据 + 增量 rowset + delete-bitmap 未合并),等价换查询免合并;"换写入放大"从一句话变成实测数字。
 > ✅ **routine load 接 Kafka 与湖仓查询已实测**(2026-10-09):routine load(JSON+jsonpaths)创建即 RUNNING、三批持续落库,默认从**创建时刻的分区末尾**消费(要回溯用 OFFSET_ZERO);湖仓查询走 TVF `S3()` 直查对象存储 CSV,10 万行对账一致 → [第 3 篇](3.数据导入与查询.md)。
@@ -199,6 +213,9 @@ sequenceDiagram
 - 官方文档:https://doris.apache.org/docs/2.1/
 - 官方 docker 镜像说明:https://hub.docker.com/r/apache/doris
 - Stream Load:https://doris.apache.org/docs/2.1/data-operate/import/import-way/stream-load-manual
+- 前缀索引:https://doris.apache.org/docs/table-design/index/prefix-index
+- 倒排索引:https://doris.apache.org/docs/table-design/index/inverted-index
+- NGram Bloom Filter:https://doris.apache.org/docs/table-design/index/ngram-bloomfilter-index
 - FE 参数 / BE 参数手册:见官方 docs 的 Config 页(链接为主,不整本入库,同 MySQL 篇纪律)。
 
 ## 关联
