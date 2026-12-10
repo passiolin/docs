@@ -1,0 +1,3 @@
+# 单机角色:只开认证,没有副本集与 keyfile
+security:
+  authorization: enabled

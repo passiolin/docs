@@ -1,0 +1,9 @@
+# 副本集角色:成员间用 keyfile 做内部认证,客户端用 SCRAM
+security:
+  authorization: enabled
+  keyFile: __KEYFILE__
+
+replication:
+  replSetName: __REPLSET__
+  # 默认取空闲磁盘 5%;实验环境固定 2048,窗口按第 7 篇的公式估算
+  oplogSizeMB: __OPLOG_MB__

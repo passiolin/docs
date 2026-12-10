@@ -1,0 +1,34 @@
+# MongoDB 8.0 公共参数基线(单机 / 副本集 / 分片共用)
+# 由 gen-node-conf.sh 与 role-*.yml 拼接后生成 mongod.conf
+# 缓存大小由 --cache-gb 决定,见第 2 篇决策参数表
+# 注意:8.0 已移除 storage.journal.enabled,journal 不能关闭,只留 commitIntervalMs
+
+storage:
+  dbPath: /data/db
+  journal:
+    # 默认 100ms;机械盘/大并发下不要调大,丢数据的窗口会跟着变大
+    commitIntervalMs: 100
+  wiredTiger:
+    engineConfig:
+      # 默认 (内存-1G)×50%;8G 机器给 3.5,4G 机器给 1.5
+      cacheSizeGB: __CACHE_GB__
+      journalCompressor: snappy
+    collectionConfig:
+      # snappy 省 CPU,zstd 省空间;文本多的库再换 zstd
+      blockCompressor: snappy
+    indexConfig:
+      prefixCompression: true
+
+net:
+  port: 27017
+  bindIp: 0.0.0.0
+  maxIncomingConnections: 65536
+
+operationProfiling:
+  # 默认 off;开 slowOp 才能让第 8 篇的慢查询治理有数据
+  mode: slowOp
+  slowOpThresholdMs: 100
+
+setParameter:
+  # 长事务会拖住 oplog 截断与 cache 回收;默认 60s,业务确实需要再调大
+  transactionLifetimeLimitSeconds: 60

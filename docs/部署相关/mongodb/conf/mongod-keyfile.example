@@ -1,0 +1,11 @@
+# 副本集内部认证 keyfile 示例(不要提交真实内容)
+#
+# 生成:
+#   openssl rand -base64 756 > mongod-keyfile
+#   chmod 400 mongod-keyfile && chown 999:999 mongod-keyfile
+#
+# 要求:所有成员使用同一份;权限 400/600;属主是 mongod 运行用户(容器内 uid 999)。
+# 挂载到容器的 /etc/mongodb-keyfile,并在 role-replicaset.yml / role-shard.yml 里引用同一路径。
+#
+# 下面这行只是占位,复制后必须重新生成:
+REPLACE_ME_WITH_openssl_rand_base64_756

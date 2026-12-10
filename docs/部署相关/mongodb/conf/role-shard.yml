@@ -1,0 +1,12 @@
+# 分片角色:config server 与 shard 都走 keyfile
+# clusterRole 只能是 configsvr 或 shardsvr
+security:
+  authorization: enabled
+  keyFile: __KEYFILE__
+
+replication:
+  replSetName: __REPLSET__
+  oplogSizeMB: __OPLOG_MB__
+
+sharding:
+  clusterRole: __CLUSTER_ROLE__
