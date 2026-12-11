@@ -1,6 +1,6 @@
 # Valkey 部署与选型(valkey)
 
-> - **版本基线**:Valkey 8.1(实测 8.1.10,官方 docker 镜像 `valkey/valkey:8.1`;其对外协议兼容层报告 `redis_version:7.2.4`)。
+> - **版本基线**:Valkey 8.1(部署篇实测 8.1.10,官方 docker 镜像 `valkey/valkey:8.1`;其对外协议兼容层报告 `redis_version:7.2.4`);开发差异篇另测 Valkey 9.0.6(Ubuntu 26.04 apt 包)。
 > - **实测环境**:PVE 虚机 valkey-1/2/3(10.10.12.121/122/123,2C/4G,Ubuntu 26.04,docker),2026-09-30,另借 redis-1(118,Redis 8.0.6)做跨软件互操作;2026-11-23 起第 4 篇实测改用 valkey-c1/2/3(10.10.12.151/152/153,同规格)——原 valkey-1/2/3 已被 Doris 实验复用。
 > - **定位**:Valkey 是 Redis 2024 年改许可证后由 Linux 基金会托管的开源(BSD)分叉。本文档集**不重复 Redis 通用运维**(单机/哨兵/Cluster/监控全套见 [../redis/](../redis/README.md)),只覆盖:部署差异、**与 Redis 的兼容性实测矩阵**、以及**迁移路径实测**。
 
@@ -12,6 +12,11 @@
 | 2 | [与Redis兼容性实测](2.与Redis兼容性实测.md) | 客户端/ACL/RESP3/RDB 互导矩阵 | ✅ 已实测 |
 | 3 | [主从复制与迁移路径](3.主从复制与迁移路径.md) | 自身复制、跨软件复制实测、迁移三路线 | ✅ 已实测 |
 | 4 | [Cluster与哨兵实测](4.Cluster与哨兵实测.md) | 「换名即可」收口:建群/接管/迁槽/哨兵全通,镜像 entrypoint 差异 | ✅ 已实测 |
+| 5 | [开发差异-与Redis8双端实测](5.开发差异-与Redis8双端实测.md) | Valkey 9.0.6 / Redis 8.0.5 命令矩阵:HGETDEL、IFEQ、lazyfree、命令数差异 | ✅ 已实测 |
+
+## 开发规范入口
+
+Valkey 的通用开发规范与 Redis 共用 [../redis/9.开发规范-键设计与内存模型.md](../redis/9.开发规范-键设计与内存模型.md) 起的 8 篇(键设计、五类数据类型、缓存一致性、Lua、客户端/Cluster);两端行为差异与 feature detect 写法见本目录 [第 5 篇](5.开发差异-与Redis8双端实测.md)。
 
 ## 一分钟选型结论(实测依据见第 2/3 篇)
 
