@@ -1,0 +1,20 @@
+# /etc/smartdns/custom.conf: 家用路由器的 foreign 组
+#
+# 国内域名走本地直连 DoH,其余域名走 hk-dns 的 tailnet 入口。
+# domain-set 与国内组保持原样,只替换 foreign 组。
+
+domain-set -name china-domains -file /etc/smartdns/domain-set/china-domains.txt
+domain-rules /domain-set:china-domains/ -nameserver domestic
+
+server-https https://223.5.5.5/dns-query -group domestic -exclude-default-group
+server-https https://1.12.12.12/dns-query -group domestic -exclude-default-group
+
+# 推荐: hk-dns 的 tailnet 入口。WireGuard 内,不经过 GFW。
+server 100.64.0.2:53 -group foreign
+
+# 备选: 公网 DoT。需要 hk 侧先加 bind-tls + 证书。
+# server-tls 203.0.113.10:853 -tls-host-verify dns.example.com -group foreign
+
+# 备选: 公网明文。仅当 203.0.113.10 的路由是 dev tailscale0 时可用;
+# 走 pppoe-wan 直连时,google/youtube 会拿到 GFW 注入地址。
+# server 203.0.113.10:53 -group foreign
