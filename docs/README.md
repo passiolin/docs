@@ -64,7 +64,7 @@
 - 🐧 **主机基线**：[Linux](部署相关/linux/README.md)，到手清单（换源/SSH 加固/防火墙）与内核调优，单机十万长连接实测、conntrack 截胡复盘
 - 🔀 **反向代理**：[nginx](部署相关/nginx/README.md)，stream 代理 MQTT 的 80 万长连接实测——配置、sysctl、virtio 多队列与宿主成本模型
 - 🔗 **组网**：Tailscale 不走官方服务——自托管 [headscale + derper](部署相关/tailscale/README.md)；[OpenVPN](部署相关/openvpn/README.md)、WireGuard 异地组网
-- 📦 **自托管中间件**：[MySQL](部署相关/mysql/README.md)、[Redis/Valkey](部署相关/redis/README.md)、[Kafka](部署相关/kafka/README.md)、[Zookeeper](部署相关/zookeeper/README.md)、[Elasticsearch](部署相关/elasticsearch/README.md)，部署、备份、监控写成系列
+- 📦 **自托管中间件**：[MySQL](部署相关/mysql/README.md)、[Redis/Valkey](部署相关/redis/README.md)、[Kafka](部署相关/kafka/README.md)、[Zookeeper](部署相关/zookeeper/README.md)、[Elasticsearch](部署相关/elasticsearch/README.md)，部署、备份、监控与开发规范写成系列
 - 📊 **实时数仓**：[Doris](部署相关/doris/README.md)，单机/集群部署、MySQL CDC、三种表模型与索引体系，倒排索引查询、性能边界与写放大实测
 - 🗃 **嵌入式数据库**：[SQLite](部署相关/sqlite/README.md)，1C2G/4C2G/4C8G 三档实测：写入、查询、并发与内存使用率，含空闲内存与 ANALYZE 坑
 - 💾 **统一账号**：OpenLDAP 直通 NAS 登录
