@@ -63,6 +63,15 @@ def build_query(access_key, secret_key, params, nonce=None, now=None):
     return canonical + "&Signature=" + urllib.parse.quote(signature, safe="")
 
 
+def _ensure_success(payload):
+    """阿里云业务错误可能以 HTTP 200 + 非成功 Code 返回; 成功码存在 Success 与 200 两种形态。"""
+    if payload.get("Success") is True:
+        return
+    code = payload.get("Code")
+    if code is not None and str(code).lower() not in ("success", "200"):
+        raise CostApiError(code, payload.get("Message", ""))
+
+
 def fetch_bill_items(month, granularity="MONTHLY", billing_date=None, page_size=300):
     """拉取某月账单明细, 分页取全; DAILY 粒度必须传 billing_date(yyyy-mm-dd)。"""
     load_env("aliyun")
@@ -89,9 +98,7 @@ def fetch_bill_items(month, granularity="MONTHLY", billing_date=None, page_size=
 
         def fetch_page():
             payload = http_json(f"https://{host}/?{query}")
-            # 阿里云业务错误可能以 HTTP 200 + Code 非 Success 返回
-            if payload.get("Code") and payload["Code"] != "Success":
-                raise CostApiError(payload["Code"], payload.get("Message", ""))
+            _ensure_success(payload)
             return payload
 
         payload = call_with_retry(fetch_page)
@@ -114,7 +121,7 @@ BALANCE_ACTION = "QueryAccountBalance"
 
 
 def query_account_balance():
-    """查询账户当前余额; 需要 RAM 账号具备 bss:QueryAccountBalance。"""
+    """查询账户当前余额; 需要 RAM 账号具备 bss:DescribeAcccount(QueryAccountBalance 的授权项, 三个 c)。"""
     load_env("aliyun")
     require_env("ALIYUN_ACCESS_KEY_ID", "ALIYUN_ACCESS_KEY_SECRET")
     host = os.getenv("ALIYUN_BSS_HOST", HOST)
@@ -124,8 +131,7 @@ def query_account_balance():
     def fetch():
         query = build_query(access_key, secret_key, {"Action": BALANCE_ACTION})
         payload = http_json(f"https://{host}/?{query}")
-        if payload.get("Code") and payload["Code"] != "Success":
-            raise CostApiError(payload.get("Code"), payload.get("Message", ""))
+        _ensure_success(payload)
         return payload
 
     payload = call_with_retry(fetch)
@@ -133,7 +139,7 @@ def query_account_balance():
 
     def amount(key):
         try:
-            return float(data.get(key) or 0)
+            return float(str(data.get(key) or "0").replace(",", ""))
         except (TypeError, ValueError):
             return 0.0
 
