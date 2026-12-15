@@ -63,6 +63,7 @@ def test_create_member_body_shape() -> None:
         assert member["member_type"] == 0
         assert member["phone"] == "13800000001"
         assert member["employee_number"] == "E001"
+        assert member["use_company_money"] == 1
         assert "email" not in member
         return httpx.Response(
             200,
@@ -82,6 +83,23 @@ def test_create_member_body_shape() -> None:
 
     assert result["data"]["id"] == "m-new"
     assert len(seen) == 1
+
+
+def test_enable_company_pay_body_shape() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/river/Auth/authorize"):
+            return _auth_ok()
+        assert request.method == "POST"
+        assert request.url.path.endswith("/river/Member/edit")
+        body = json.loads(request.content)
+        assert body["member_id"] == "1126000000000001"
+        assert json.loads(body["data"]) == {"use_company_money": 1}
+        assert "sign" in body
+        assert "sign_key" not in body
+        return httpx.Response(200, json={"errno": 0, "data": {}})
+
+    with _writer(handler) as writer:
+        writer.enable_company_pay(member_id="1126000000000001")
 
 
 def test_create_member_existing_raises() -> None:

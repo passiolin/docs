@@ -6,7 +6,7 @@
 | --- | --- |
 | `lark2didi/` | 同步服务源码：飞书只读、滴滴读写、计划、离职、通知 |
 | `scripts/hourly.sh` | cron 入口，依次跑新增、部门、离职 |
-| `tests/` | 70 个单元测试 |
+| `tests/` | 72 个单元测试 |
 | `pyproject.toml`、`uv.lock` | 依赖与锁文件 |
 
 配置模板在 [../conf/env.example](../conf/env.example)。在 `code/` 下创建 `conf/` 并复制模板：

@@ -231,6 +231,7 @@ class DidiMemberWriter:
         employee_number: str | None = None,
         email: str | None = None,
         send_message: int = 0,
+        use_company_money: int = 1,
     ) -> dict[str, Any]:
         """新增一个员工；不修改、不删除任何现有员工。"""
         self._authorize()
@@ -239,6 +240,7 @@ class DidiMemberWriter:
             "realname": realname,
             "member_type": 0,
             "phone": phone,
+            "use_company_money": int(use_company_money),
         }
         if employee_number:
             member["employee_number"] = employee_number
@@ -299,6 +301,28 @@ class DidiMemberWriter:
             "data": json.dumps(
                 {"budget_center_id": str(budget_center_id)},
                 ensure_ascii=False,
+            ),
+        }
+        self._sign(body)
+        return self._post(
+            _EDIT_MEMBER_PATH, body, not_editable_error=True
+        )
+
+    def enable_company_pay(
+        self,
+        *,
+        member_id: str,
+    ) -> dict[str, Any]:
+        """开启企业支付，只改 use_company_money。"""
+        self._authorize()
+        body: dict[str, Any] = {
+            "client_id": self._config.client_id,
+            "access_token": self._token,
+            "company_id": self._config.company_id,
+            "timestamp": int(time.time()),
+            "member_id": str(member_id),
+            "data": json.dumps(
+                {"use_company_money": 1}, ensure_ascii=False
             ),
         }
         self._sign(body)
